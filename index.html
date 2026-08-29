@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>數學拔河</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+:root {
+  --p1: #2563eb;
+  --p1-bg: #eff6ff;
+  --p1-soft: #bfdbfe;
+  --p2: #ea580c;
+  --p2-bg: #fff7ed;
+  --p2-soft: #fed7aa;
+  --ok: #16a34a;
+  --bad: #dc2626;
+  --ink: #1e293b;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  color: var(--ink);
+  background: #f8fafc;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#app { height: 100dvh; display: flex; flex-direction: column; }
+
+.screen { display: none; height: 100%; }
+.screen.on { display: flex; }
+
+/* ---------- 直向提示 ---------- */
+#rotate {
+  display: none;
+  position: fixed; inset: 0; z-index: 99;
+  background: #0f172a; color: #fff;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 24px; font-size: 28px; text-align: center; padding: 24px;
+}
+#rotate .icon { font-size: 72px; }
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate { display: flex; }
+}
+
+/* ---------- 設定畫面 ---------- */
+#setup {
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 3dvh; padding: 3dvh 4vw;
+}
+#setup h1 { font-size: clamp(28px, 7dvh, 56px); letter-spacing: 2px; }
+#setup .sub { font-size: clamp(13px, 2.4dvh, 20px); color: #64748b; margin-top: -1.5dvh; }
+
+.levels { display: flex; gap: 4vw; width: 100%; max-width: 900px; }
+
+.levelbox {
+  flex: 1; border-radius: 20px; padding: 2.2dvh 1.6vw;
+  display: flex; flex-direction: column; gap: 1.4dvh; align-items: center;
+}
+.levelbox[data-p="0"] { background: var(--p1-bg); border: 3px solid var(--p1-soft); }
+.levelbox[data-p="1"] { background: var(--p2-bg); border: 3px solid var(--p2-soft); }
+.levelbox .who { font-size: clamp(16px, 3dvh, 26px); font-weight: 800; }
+.levelbox[data-p="0"] .who { color: var(--p1); }
+.levelbox[data-p="1"] .who { color: var(--p2); }
+
+.lvrow { display: flex; gap: 6px; width: 100%; }
+.lv {
+  flex: 1; border: none; border-radius: 12px; cursor: pointer;
+  background: #fff; color: #94a3b8; font-weight: 800;
+  font-size: clamp(14px, 2.6dvh, 22px); padding: 1.4dvh 0;
+  font-family: inherit; box-shadow: 0 1px 3px rgba(0,0,0,.1);
+}
+.levelbox[data-p="0"] .lv.sel { background: var(--p1); color: #fff; }
+.levelbox[data-p="1"] .lv.sel { background: var(--p2); color: #fff; }
+.lvdesc { font-size: clamp(12px, 2.1dvh, 17px); color: #475569; min-height: 2.6em; text-align: center; line-height: 1.3; }
+
+#start {
+  border: none; border-radius: 999px; cursor: pointer; font-family: inherit;
+  background: var(--ok); color: #fff; font-weight: 900;
+  font-size: clamp(20px, 4dvh, 34px); padding: 1.8dvh 12vw;
+  box-shadow: 0 5px 0 #15803d;
+}
+#start:active { transform: translateY(3px); box-shadow: 0 2px 0 #15803d; }
+
+/* ---------- 遊戲畫面 ---------- */
+#game { flex-direction: column; }
+
+#rope {
+  height: 15dvh; flex: none; padding: 1.4dvh 2vw;
+  display: flex; flex-direction: column; justify-content: center; gap: 1dvh;
+  background: #fff; border-bottom: 3px solid #e2e8f0;
+}
+.ropetop { display: flex; justify-content: space-between; align-items: center;
+  font-size: clamp(13px, 2.3dvh, 20px); font-weight: 800; }
+.ropetop .s1 { color: var(--p1); }
+.ropetop .s2 { color: var(--p2); }
+
+.track {
+  position: relative; height: 5.5dvh; border-radius: 999px;
+  background: var(--p2); overflow: visible;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.15);
+}
+.fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: 999px;
+  background: var(--p1); transition: width .35s cubic-bezier(.34,1.4,.64,1);
+}
+.knot {
+  position: absolute; top: 50%; font-size: 4.6dvh; line-height: 1;
+  transform: translate(-50%, -50%);
+  transition: left .35s cubic-bezier(.34,1.4,.64,1);
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
+}
+
+#board { flex: 1; display: flex; min-height: 0; }
+
+.side {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2dvh; padding: 2dvh 2vw;
+}
+.side[data-p="0"] { background: var(--p1-bg); border-right: 3px solid #e2e8f0; }
+.side[data-p="1"] { background: var(--p2-bg); }
+.side.locked { filter: grayscale(.55) brightness(.94); }
+.side.shake { animation: shake .4s; }
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  20% { transform: translateX(-14px); }
+  40% { transform: translateX(14px); }
+  60% { transform: translateX(-9px); }
+  80% { transform: translateX(9px); }
+}
+
+.q {
+  font-size: clamp(34px, 11dvh, 96px); font-weight: 900;
+  letter-spacing: 3px; text-align: center; line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.q.emoji { font-size: clamp(24px, 7dvh, 58px); letter-spacing: 4px; line-height: 1.2; }
+.qhint { font-size: clamp(13px, 2.4dvh, 20px); color: #64748b; margin-top: -1dvh; }
+
+.choices { display: grid; gap: 1.6dvh 1.6vw; width: 100%; max-width: 460px; }
+.choices.c4 { grid-template-columns: 1fr 1fr; }
+.choices.c3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.ch {
+  border: 4px solid; border-radius: 18px; cursor: pointer; font-family: inherit;
+  background: #fff; font-weight: 900;
+  font-size: clamp(24px, 6.2dvh, 52px);
+  min-height: 11dvh; font-variant-numeric: tabular-nums;
+  transition: transform .12s, background .12s, color .12s;
+}
+.side[data-p="0"] .ch { border-color: var(--p1-soft); color: var(--p1); }
+.side[data-p="1"] .ch { border-color: var(--p2-soft); color: var(--p2); }
+.ch:active { transform: scale(.94); }
+.ch.right { background: var(--ok); border-color: var(--ok); color: #fff; animation: pop .35s; }
+.ch.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
+@keyframes pop {
+  0% { transform: scale(1); } 45% { transform: scale(1.16); } 100% { transform: scale(1); }
+}
+
+/* ---------- 結束畫面 ---------- */
+#over { flex-direction: column; align-items: center; justify-content: center; gap: 2.4dvh; padding: 3dvh 4vw; }
+#over .trophy { font-size: clamp(50px, 13dvh, 110px); animation: pop .6s; }
+#over .title { font-size: clamp(26px, 6.5dvh, 54px); font-weight: 900; }
+#over .stats { display: flex; gap: 5vw; }
+#over .stat { text-align: center; border-radius: 18px; padding: 2dvh 5vw; }
+#over .stat[data-p="0"] { background: var(--p1-bg); color: var(--p1); }
+#over .stat[data-p="1"] { background: var(--p2-bg); color: var(--p2); }
+#over .stat .n { font-size: clamp(28px, 6.5dvh, 54px); font-weight: 900; }
+#over .stat .l { font-size: clamp(12px, 2.2dvh, 18px); font-weight: 700; }
+#over .praise { font-size: clamp(15px, 2.8dvh, 24px); color: #475569; }
+.overbtns { display: flex; gap: 3vw; }
+.obtn {
+  border: none; border-radius: 999px; cursor: pointer; font-family: inherit; font-weight: 900;
+  font-size: clamp(17px, 3.4dvh, 28px); padding: 1.6dvh 7vw;
+}
+.obtn.go { background: var(--ok); color: #fff; box-shadow: 0 5px 0 #15803d; }
+.obtn.go:active { transform: translateY(3px); box-shadow: 0 2px 0 #15803d; }
+.obtn.alt { background: #e2e8f0; color: #475569; }
+
+#fw { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.spark { position: absolute; font-size: 34px; animation: fall linear forwards; }
+@keyframes fall {
+  from { transform: translateY(-12dvh) rotate(0deg); opacity: 1; }
+  to { transform: translateY(112dvh) rotate(540deg); opacity: .2; }
+}
+</style>
+</head>
+<body>
+
+<div id="rotate"><div class="icon">🔄</div><div>請把 iPad 橫過來玩！</div></div>
+
+<div id="app">
+
+  <!-- 設定 -->
+  <section id="setup" class="screen on">
+    <h1>🪢 數學拔河</h1>
+    <div class="sub">答對就把繩子往對方拉，先拉滿 5 格就贏！</div>
+    <div class="levels">
+      <div class="levelbox" data-p="0">
+        <div class="who">🔵 玩家 1</div>
+        <div class="lvrow"></div>
+        <div class="lvdesc"></div>
+      </div>
+      <div class="levelbox" data-p="1">
+        <div class="who">🟠 玩家 2</div>
+        <div class="lvrow"></div>
+        <div class="lvdesc"></div>
+      </div>
+    </div>
+    <button id="start">開始對戰</button>
+  </section>
+
+  <!-- 對戰 -->
+  <section id="game" class="screen">
+    <div id="rope">
+      <div class="ropetop">
+        <div class="s1">🔵 玩家 1 <span class="c1">0</span> 分</div>
+        <div class="s2"><span class="c2">0</span> 分 玩家 2 🟠</div>
+      </div>
+      <div class="track">
+        <div class="fill"></div>
+        <div class="knot">🪢</div>
+      </div>
+    </div>
+    <div id="board">
+      <div class="side" data-p="0">
+        <div class="q"></div>
+        <div class="qhint"></div>
+        <div class="choices"></div>
+      </div>
+      <div class="side" data-p="1">
+        <div class="q"></div>
+        <div class="qhint"></div>
+        <div class="choices"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 結束 -->
+  <section id="over" class="screen">
+    <div class="trophy">🏆</div>
+    <div class="title"></div>
+    <div class="stats">
+      <div class="stat" data-p="0"><div class="n">0</div><div class="l">🔵 玩家 1 答對</div></div>
+      <div class="stat" data-p="1"><div class="n">0</div><div class="l">🟠 玩家 2 答對</div></div>
+    </div>
+    <div class="praise"></div>
+    <div class="overbtns">
+      <button class="obtn go" id="again">再玩一次</button>
+      <button class="obtn alt" id="reconf">改難度</button>
+    </div>
+  </section>
+
+</div>
+<div id="fw"></div>
+
+<script>
+'use strict'
+
+/* ==================== 小工具 ==================== */
+const $ = (s, r = document) => r.querySelector(s)
+const $$ = (s, r = document) => [...r.querySelectorAll(s)]
+const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1))
+const pick = a => a[rand(0, a.length - 1)]
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand(0, i); [a[i], a[j]] = [a[j], a[i]] } return a }
+
+// 從「像樣的錯誤」裡挑干擾選項，湊滿 n 個，洗牌後回傳完整選項陣列
+function makeChoices(answer, decoys, n = 4) {
+  const out = []
+  for (const d of shuffle(decoys.slice())) {
+    if (d === answer || d < 0 || out.includes(d)) continue
+    out.push(d)
+    if (out.length === n - 1) break
+  }
+  let step = 1
+  while (out.length < n - 1) {          // 干擾不夠時往外擴，保證永遠湊得滿
+    for (const d of [answer + step, answer - step]) {
+      if (d >= 0 && d !== answer && !out.includes(d) && out.length < n - 1) out.push(d)
+    }
+    step++
+  }
+  return shuffle([answer, ...out])
+}
+
+const Q = (text, answer, choices, opts = {}) =>
+  ({ text, answer, choices, hint: opts.hint || '', emoji: !!opts.emoji })
+
+/* ==================== 題目生成 ==================== */
+
+// 加減：maxSum 上限；carry=true 時盡量做出進位／退位
+// floor 擋掉「20 以內難度卻出 4−2」這種送分題，不然比的是手速不是數學
+function genAddSub(maxSum, carry) {
+  const isAdd = Math.random() < 0.5
+  const floor = Math.ceil(maxSum / 2)
+  let a, b
+  for (let t = 0; t < 40; t++) {
+    if (isAdd) {
+      a = rand(1, maxSum - 1); b = rand(1, maxSum - a)
+      if (a + b >= floor && (!carry || (a % 10) + (b % 10) > 10)) break
+    } else {
+      a = rand(2, maxSum); b = rand(1, a - 1)
+      if (a >= floor && (!carry || (a % 10) < (b % 10))) break
+    }
+  }
+  const ans = isAdd ? a + b : a - b
+  const decoys = isAdd
+    ? [ans + 1, ans - 1, ans + 2, ans - 2, ans - 10, a + b - 10]   // 忘記進位
+    : [ans + 1, ans - 1, ans + 2, ans - 2, ans + 10, b - a + 10]
+  return Q(`${a} ${isAdd ? '+' : '−'} ${b} = ?`, ans, makeChoices(ans, decoys))
+}
+
+// 九九乘法
+function genMultiply(lo, hi) {
+  const a = rand(lo, hi), b = rand(2, 9)
+  const ans = a * b
+  const decoys = [a * (b + 1), a * (b - 1), (a + 1) * b, (a - 1) * b, ans + 1, ans - 1]
+  return Q(`${a} × ${b} = ?`, ans, makeChoices(ans, decoys))
+}
+
+// 比大小（固定三選一，位置不打亂，讓小孩建立方向感）
+function genCompare(max) {
+  const a = rand(1, max)
+  const b = Math.random() < 0.2 ? a : rand(1, max)
+  const ans = a > b ? '>' : a < b ? '<' : '='
+  return Q(`${a} ⬜ ${b}`, ans, ['>', '<', '='], { hint: '哪個符號對？' })
+}
+
+// 數數
+function genCount(max) {
+  const n = rand(3, max)
+  const e = pick(['🍎', '⭐', '🐟', '🍪', '🐸', '🎈', '🚗'])
+  const decoys = [n + 1, n - 1, n + 2, n - 2]
+  return Q(e.repeat(n), n, makeChoices(n, decoys), { hint: '有幾個？', emoji: true })
+}
+
+// 填空
+function genBlank(maxSum) {
+  const isAdd = Math.random() < 0.5
+  if (isAdd) {
+    const ans = rand(1, maxSum - 1), a = rand(1, maxSum - ans)
+    return Q(`${a} + ⬜ = ${a + ans}`, ans, makeChoices(ans, [ans + 1, ans - 1, ans + 2, a + ans, ans - 2]))
+  }
+  const ans = rand(1, maxSum - 1), b = rand(1, maxSum - ans)
+  return Q(`⬜ − ${b} = ${ans}`, ans + b, makeChoices(ans + b, [ans, ans + b + 1, ans + b - 1, ans - b, ans + b + 2]))
+}
+
+// 兩位數加減（強制進位／退位，否則大人這級會出現 42−40）
+function genBig() {
+  const isAdd = Math.random() < 0.5
+  let a, b
+  for (let t = 0; t < 40; t++) {
+    if (isAdd) { a = rand(11, 88); b = rand(11, 99 - a); if ((a % 10) + (b % 10) > 10) break }
+    else { a = rand(21, 99); b = rand(11, a - 1); if ((a % 10) < (b % 10)) break }
+  }
+  const ans = isAdd ? a + b : a - b
+  const decoys = [ans + 1, ans - 1, ans + 10, ans - 10, ans + 2, ans - 2]
+  return Q(`${a} ${isAdd ? '+' : '−'} ${b} = ?`, ans, makeChoices(ans, decoys))
+}
+
+const LEVELS = [
+  { name: 'L1', desc: '10 以內加減、數數、比大小',
+    gens: [() => genAddSub(10, false), () => genCount(9), () => genCompare(20)] },
+  { name: 'L2', desc: '20 以內加減（進退位）、填空',
+    gens: [() => genAddSub(20, true), () => genAddSub(20, false), () => genBlank(20)] },
+  { name: 'L3', desc: '20 以內加減 + 九九乘法 2~5',
+    gens: [() => genAddSub(20, true), () => genBlank(20), () => genMultiply(2, 5)] },
+  { name: 'L4', desc: '九九乘法 2~9 + 20 以內加減',
+    gens: [() => genMultiply(2, 9), () => genMultiply(2, 9), () => genAddSub(20, true)] },
+  { name: 'L5', desc: '兩位數加減 + 九九乘法（大人）',
+    gens: [genBig, genBig, () => genMultiply(6, 9)] },
+]
+
+const newQuestion = level => pick(LEVELS[level].gens)()
+
+/* ==================== 音效（Web Audio 合成，不需素材檔） ==================== */
+let ac = null
+function beep(freq, start, dur, type = 'sine', vol = 0.22) {
+  if (!ac) return
+  const o = ac.createOscillator(), g = ac.createGain()
+  o.type = type; o.frequency.value = freq
+  o.connect(g); g.connect(ac.destination)
+  const t = ac.currentTime + start
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(vol, t + 0.012)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+  o.start(t); o.stop(t + dur + 0.02)
+}
+function initAudio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)() } catch (e) { return } }
+  if (ac.state === 'suspended') ac.resume()
+}
+const sfxRight = () => { beep(784, 0, .12); beep(1046, .07, .16) }
+const sfxWrong = () => beep(160, 0, .2, 'triangle', .16)
+const sfxWin = () => [523, 659, 784, 1047].forEach((f, i) => beep(f, i * .13, .3, 'sine', .2))
+
+/* ==================== 狀態 ==================== */
+const GOAL = 5   // 繩子拉到 ±GOAL 就結束
+
+const state = {
+  phase: 'setup',                 // setup | playing | over
+  rope: 0,                        // −GOAL(玩家1贏) ~ +GOAL(玩家2贏)
+  settling: false,                // 換題過場中，兩邊都不能按
+  players: [
+    { level: 1, question: null, locked: false, lockTimer: 0, correct: 0 },
+    { level: 1, question: null, locked: false, lockTimer: 0, correct: 0 },
+  ],
+}
+const timers = []
+const later = (fn, ms) => timers.push(setTimeout(fn, ms))
+const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()) }
+
+/* ==================== DOM ==================== */
+const screens = { setup: $('#setup'), game: $('#game'), over: $('#over') }
+const sides = [0, 1].map(i => {
+  const el = $(`.side[data-p="${i}"]`)
+  return { el, q: $('.q', el), hint: $('.qhint', el), choices: $('.choices', el) }
+})
+
+function showScreen(name) {
+  for (const k in screens) screens[k].classList.toggle('on', k === name)
+}
+
+/* ---------- 設定畫面 ---------- */
+$$('.levelbox').forEach(box => {
+  const pi = +box.dataset.p
+  const row = $('.lvrow', box), desc = $('.lvdesc', box)
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button')
+    b.className = 'lv'; b.textContent = lv.name
+    b.onclick = () => { initAudio(); state.players[pi].level = i; paintLevels(pi) }
+    row.appendChild(b)
+  })
+  box._desc = desc
+  paintLevels(pi)
+})
+function paintLevels(pi) {
+  const box = $(`.levelbox[data-p="${pi}"]`)
+  $$('.lv', box).forEach((b, i) => b.classList.toggle('sel', i === state.players[pi].level))
+  box._desc.textContent = LEVELS[state.players[pi].level].desc
+}
+
+/* ---------- 繩子 ---------- */
+function paintRope() {
+  const pct = (GOAL - state.rope) / (GOAL * 2) * 100   // 玩家1 拉 → rope 變小 → 藍色變長
+  $('.fill').style.width = pct + '%'
+  $('.knot').style.left = pct + '%'
+  $('.c1').textContent = state.players[0].correct
+  $('.c2').textContent = state.players[1].correct
+}
+
+/* ---------- 題目 ---------- */
+function paintQuestion(pi) {
+  const s = sides[pi], q = state.players[pi].question
+  s.q.textContent = q.text
+  s.q.classList.toggle('emoji', q.emoji)
+  s.hint.textContent = q.hint
+  s.choices.className = 'choices c' + q.choices.length
+  s.choices.innerHTML = ''
+  q.choices.forEach((c, i) => {
+    const b = document.createElement('button')
+    b.className = 'ch'; b.textContent = c
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); answer(pi, i) })
+    s.choices.appendChild(b)
+  })
+  s.el.classList.remove('locked', 'shake')
+}
+
+const revealCorrect = pi => {
+  const q = state.players[pi].question
+  $$('.ch', sides[pi].choices).forEach((b, i) => { if (q.choices[i] === q.answer) b.classList.add('right') })
+}
+
+/* ---------- 作答 ---------- */
+function answer(pi, idx) {
+  if (state.phase !== 'playing' || state.settling) return
+  const p = state.players[pi]
+  if (p.locked) return
+
+  const btns = $$('.ch', sides[pi].choices)
+  if (p.question.choices[idx] !== p.question.answer) {
+    p.locked = true
+    sfxWrong()
+    btns[idx].classList.add('wrong')
+    revealCorrect(pi)
+    sides[pi].el.classList.add('locked', 'shake')
+    clearTimeout(p.lockTimer)
+    p.lockTimer = setTimeout(() => { p.locked = false; paintQuestion(pi) }, 1200)
+    return
+  }
+
+  // 答對：繩子動一格，兩邊一起換題
+  p.correct++
+  state.rope += (pi === 0 ? -1 : 1)
+  state.settling = true
+  sfxRight()
+  btns[idx].classList.add('right')
+  revealCorrect(1 - pi)                 // 對手那側也秀出正解，輸的一回合也學到東西
+  paintRope()
+
+  later(() => {
+    state.settling = false
+    if (Math.abs(state.rope) >= GOAL) return finish()
+    nextRound()
+  }, 450)
+}
+
+function nextRound() {
+  state.players.forEach((p, i) => {
+    clearTimeout(p.lockTimer)      // 換題後舊的解鎖 timer 作廢，否則會提早解掉下一次罰鎖
+    p.locked = false
+    p.question = newQuestion(p.level)
+    paintQuestion(i)
+  })
+}
+
+/* ---------- 開場 / 結束 ---------- */
+function startGame() {
+  initAudio()
+  clearTimers()
+  state.phase = 'playing'
+  state.rope = 0
+  state.settling = false
+  state.players.forEach(p => { clearTimeout(p.lockTimer); p.correct = 0; p.locked = false })
+  paintRope()
+  nextRound()
+  showScreen('game')
+}
+
+function finish() {
+  state.phase = 'over'
+  const winner = state.rope < 0 ? 0 : 1
+  const [c0, c1] = state.players.map(p => p.correct)
+  $('#over .title').textContent = winner === 0 ? '🔵 玩家 1 贏了！' : '🟠 玩家 2 贏了！'
+  $$('#over .stat .n')[0].textContent = c0
+  $$('#over .stat .n')[1].textContent = c1
+  const loserCorrect = winner === 0 ? c1 : c0
+  $('#over .praise').textContent = loserCorrect > 0
+    ? `玩家 ${winner === 0 ? 2 : 1} 也答對了 ${loserCorrect} 題，很棒！再來一局吧 💪`
+    : '再來一局，這次一定拉得動！💪'
+  sfxWin()
+  fireworks()
+  showScreen('over')
+}
+
+function fireworks() {
+  const box = $('#fw')
+  box.innerHTML = ''
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement('div')
+    s.className = 'spark'
+    s.textContent = pick(['🎉', '⭐', '✨', '🎊', '🌟'])
+    s.style.left = Math.random() * 100 + '%'
+    s.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'
+    s.style.animationDelay = (Math.random() * 1.2) + 's'
+    box.appendChild(s)
+  }
+  later(() => { box.innerHTML = '' }, 3600)
+}
+
+$('#start').onclick = startGame
+$('#again').onclick = startGame
+$('#reconf').onclick = () => { clearTimers(); $('#fw').innerHTML = ''; state.phase = 'setup'; showScreen('setup') }
+
+// 給驗證腳本用
+window.__mb = { LEVELS, newQuestion, state, GOAL }
+</script>
+</body>
+</html>
